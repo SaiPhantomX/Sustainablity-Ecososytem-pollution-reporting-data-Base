@@ -1,0 +1,125 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <meta name="description" content="AirWatch AR Scene — Point your camera at a sensor node marker to see live air quality readings anchored in 3D."/>
+  <title>AirWatch — AR Sensor View</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com"/>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet"/>
+  <script src="https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.min.js"></script>
+  <link rel="stylesheet" href="scene.css"/>
+</head>
+<body>
+
+<!-- ── NAVBAR ────────────────────────────────────────────────────────────── -->
+<nav class="scene-nav">
+  <button class="btn-back" onclick="window.location.href='index.html'">← Dashboard</button>
+  <div class="nav-center">
+    <span class="brand">🌬️ AirWatch</span>
+    <span class="sub">AR Sensor View</span>
+  </div>
+  <div class="nav-right">
+    <div id="clarityPill" class="clarity-pill clarity-none">📷 No Signal</div>
+    <div id="fpsPill" class="fps-pill">— FPS</div>
+  </div>
+</nav>
+
+<!-- ── CONFIDENCE HUD ────────────────────────────────────────────────────── -->
+<div id="confidenceHud" class="confidence-hud">
+  <div class="hud-label">Camera Clarity</div>
+  <div class="hud-track"><div id="hudBar" class="hud-bar"></div></div>
+  <div id="hudPct" class="hud-pct">0%</div>
+</div>
+
+<!-- ── PROMPT OVERLAY ────────────────────────────────────────────────────── -->
+<div id="promptOverlay" class="prompt-overlay">
+  <div class="prompt-card">
+    <div class="prompt-icon">📷</div>
+    <h2>Point Camera at Sensor Node</h2>
+    <p>Hold the printed ArUco marker (or device card) in front of your camera.<br/>
+    The clearer the camera sees the marker, the more detail you will get.</p>
+    <div class="marker-preview">
+      <canvas id="markerCanvas" width="120" height="120"></canvas>
+      <span>Sample marker — print and hold up</span>
+    </div>
+    <div class="clarity-legend">
+      <span class="cl-item cl-none">⚫ Not detected</span>
+      <span class="cl-item cl-low">🟠 Low clarity (&lt;40%) — summary only</span>
+      <span class="cl-item cl-med">🟡 Medium (&lt;75%) — full reading</span>
+      <span class="cl-item cl-high">🟢 High (&gt;75%) — full reading + history</span>
+    </div>
+    <button id="btnStartCamera" class="btn-start">Start Camera</button>
+    <div id="cameraError" class="camera-error hidden"></div>
+  </div>
+</div>
+
+<!-- ── MAIN SCENE ────────────────────────────────────────────────────────── -->
+<div id="sceneWrap" class="scene-wrap hidden">
+  <!-- Video feed (background) -->
+  <video id="camVideo" class="cam-video" autoplay playsinline muted></video>
+
+  <!-- Three.js canvas overlaid on video -->
+  <canvas id="threeCanvas" class="three-canvas"></canvas>
+
+  <!-- 2D HTML overlay (fallback / extra info) -->
+  <div id="overlay2d" class="overlay2d">
+
+    <!-- Active device panel (top-left) -->
+    <div id="devicePanel" class="device-panel hidden">
+      <div class="dp-header">
+        <div id="dpDeviceId" class="dp-device-id"></div>
+        <div id="dpSignal" class="dp-signal-bar"></div>
+      </div>
+      <div class="dp-locality" id="dpLocality"></div>
+      <div class="dp-pm" id="dpPm">
+        <span class="pm-label">PM2.5</span>
+        <span id="dpPmVal" class="pm-big">—</span>
+        <span class="pm-unit">µg/m³</span>
+      </div>
+      <div id="dpLevel" class="dp-level-badge"></div>
+      <div id="dpTime"  class="dp-time"></div>
+      <div id="dpHistory" class="dp-history hidden"></div>
+    </div>
+
+    <!-- Marker grid (bottom) — shows all available markers -->
+    <div class="marker-grid" id="markerGrid"></div>
+
+    <!-- Clarity instruction -->
+    <div id="clarityInstruction" class="clarity-instruction"></div>
+  </div>
+</div>
+
+<!-- ── 2D FALLBACK ────────────────────────────────────────────────────────── -->
+<div id="fallback2d" class="fallback2d hidden">
+  <div class="fb-header">
+    <span>⚠️ WebGL unavailable — 2D Mode</span>
+    <button onclick="document.getElementById('fallback2d').classList.add('hidden')">✕</button>
+  </div>
+  <div id="fb-content" class="fb-content"></div>
+</div>
+
+<!-- ── TEST PANEL (Task 5) ───────────────────────────────────────────────── -->
+<div id="testPanel" class="test-panel">
+  <div class="tp-title">🧪 Dev / Test Panel</div>
+  <div class="tp-row">
+    <label>Simulate device:</label>
+    <select id="devSim">
+      <option value="">-- None --</option>
+    </select>
+  </div>
+  <div class="tp-row">
+    <label>Simulate clarity:</label>
+    <input type="range" id="claritySim" min="0" max="100" value="0" />
+    <span id="clarityVal">0%</span>
+  </div>
+  <div class="tp-row">
+    <button id="btnForce2D" class="btn-test">Force 2D Fallback</button>
+    <button id="btnStressTest" class="btn-test">Run 2-min Stress Test</button>
+  </div>
+  <div id="stressLog" class="stress-log hidden"></div>
+</div>
+
+<script type="module" src="scene.js"></script>
+</body>
+</html>

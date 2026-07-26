@@ -1,0 +1,255 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="description" content="Health Department Air Quality Monitoring Dashboard — live PM2.5 readings across Chennai localities." />
+  <title>AirWatch — Health Department Dashboard</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.2/dist/chart.umd.min.js"></script>
+  <link rel="stylesheet" href="dashboard.css" />
+</head>
+<body>
+
+<!-- ── NAVBAR ─────────────────────────────────────────────────────────────── -->
+<nav class="navbar">
+  <div class="nav-brand">
+    <div class="brand-icon">🌬️</div>
+    <div>
+      <span class="brand-name">AirWatch</span>
+      <span class="brand-sub">Health Department Portal</span>
+    </div>
+  </div>
+  <div class="nav-actions">
+    <div class="live-indicator">
+      <span class="live-dot"></span>
+      <span id="liveStatus">Live</span>
+    </div>
+    <div class="last-updated">Last updated: <span id="lastUpdated">—</span></div>
+    <button id="btnScene" class="btn-primary" onclick="window.location.href='scene.html'">
+      📷 AR Scene View
+    </button>
+  </div>
+</nav>
+
+<!-- ── ALERT BANNER ───────────────────────────────────────────────────────── -->
+<div id="alertBanner" class="alert-banner hidden">
+  <span class="alert-icon">⚠️</span>
+  <span id="alertText"></span>
+  <button onclick="document.getElementById('alertBanner').classList.add('hidden')">✕</button>
+</div>
+
+<!-- ── OFFLINE BANNER ────────────────────────────────────────────────────── -->
+<div id="offlineBanner" class="offline-banner hidden">
+  <span>📡 Network unavailable — showing cached local data</span>
+</div>
+
+<!-- ── KPI STRIP ─────────────────────────────────────────────────────────── -->
+<section class="kpi-strip" id="kpiStrip">
+  <div class="kpi-card" id="kpiTotal">
+    <div class="kpi-value">—</div><div class="kpi-label">Total Readings</div>
+  </div>
+  <div class="kpi-card" id="kpiAffected">
+    <div class="kpi-value">—</div><div class="kpi-label">Localities Affected</div>
+  </div>
+  <div class="kpi-card kpi-danger" id="kpiHazardous">
+    <div class="kpi-value">—</div><div class="kpi-label">Hazardous Zones</div>
+  </div>
+  <div class="kpi-card kpi-warn" id="kpiMissing">
+    <div class="kpi-value">—</div><div class="kpi-label">Missing Readings</div>
+  </div>
+  <div class="kpi-card" id="kpiAvgPM">
+    <div class="kpi-value">—</div><div class="kpi-label">Avg PM2.5 (µg/m³)</div>
+  </div>
+</section>
+
+<!-- ── MAIN CONTENT ───────────────────────────────────────────────────────── -->
+<main class="main-content">
+
+  <!-- Filters -->
+  <section class="filters-panel glass-card">
+    <h2 class="section-title">🔍 Filter Readings</h2>
+    <div class="filter-row">
+      <div class="filter-group">
+        <label for="filterLocality">Locality</label>
+        <input id="filterLocality" type="text" placeholder="e.g. Velachery" />
+      </div>
+      <div class="filter-group">
+        <label for="filterLevel">Level</label>
+        <select id="filterLevel">
+          <option value="">All levels</option>
+          <option>Good</option>
+          <option>Moderate</option>
+          <option>Unhealthy for SG</option>
+          <option>Unhealthy</option>
+          <option>Very Unhealthy</option>
+          <option>Hazardous</option>
+        </select>
+      </div>
+      <div class="filter-group">
+        <label for="filterFrom">From</label>
+        <input id="filterFrom" type="datetime-local" />
+      </div>
+      <div class="filter-group">
+        <label for="filterTo">To</label>
+        <input id="filterTo" type="datetime-local" />
+      </div>
+      <div class="filter-actions">
+        <button id="btnApply" class="btn-primary">Apply</button>
+        <button id="btnReset" class="btn-ghost">Reset</button>
+      </div>
+    </div>
+    <div id="filterError" class="field-error hidden"></div>
+  </section>
+
+  <!-- Charts row -->
+  <div class="charts-row">
+    <div class="glass-card chart-card">
+      <h2 class="section-title">📊 PM2.5 by Locality (Latest)</h2>
+      <canvas id="chartBar"></canvas>
+    </div>
+    <div class="glass-card chart-card">
+      <h2 class="section-title">🥧 Readings by Level</h2>
+      <canvas id="chartDoughnut"></canvas>
+    </div>
+  </div>
+
+  <!-- Timeline chart -->
+  <div class="glass-card chart-card chart-wide">
+    <h2 class="section-title">📈 PM2.5 Timeline (All Localities)</h2>
+    <canvas id="chartLine"></canvas>
+  </div>
+
+  <!-- Add Reading form -->
+  <section class="glass-card form-card">
+    <h2 class="section-title">➕ Submit New Reading</h2>
+    <form id="formAdd">
+      <div class="form-grid">
+        <div class="form-group">
+          <label for="fLocality">Locality *</label>
+          <input id="fLocality" placeholder="e.g. Velachery" required />
+          <span class="field-error" id="err-locality"></span>
+        </div>
+        <div class="form-group">
+          <label for="fPm">PM2.5 Value (µg/m³)</label>
+          <input id="fPm" type="number" min="0" max="500" step="0.1" placeholder="0–500 or leave blank for null" />
+          <span class="field-error" id="err-pm_value"></span>
+        </div>
+        <div class="form-group">
+          <label for="fLevel">Level *</label>
+          <select id="fLevel" required>
+            <option value="">Select level</option>
+            <option>Good</option><option>Moderate</option>
+            <option>Unhealthy for SG</option><option>Unhealthy</option>
+            <option>Very Unhealthy</option><option>Hazardous</option>
+          </select>
+          <span class="field-error" id="err-level"></span>
+        </div>
+        <div class="form-group">
+          <label for="fDevice">Device ID *</label>
+          <input id="fDevice" placeholder="DEV-001" pattern="DEV-\d{3}" required />
+          <span class="field-error" id="err-device_id"></span>
+        </div>
+        <div class="form-group">
+          <label for="fTime">Recorded At *</label>
+          <input id="fTime" type="datetime-local" required />
+          <span class="field-error" id="err-recorded_at"></span>
+        </div>
+      </div>
+      <div class="form-footer">
+        <button type="submit" class="btn-primary">Submit Reading</button>
+        <span id="formMsg" class="form-msg"></span>
+      </div>
+    </form>
+  </section>
+
+  <!-- Readings Table -->
+  <section class="glass-card table-card">
+    <div class="table-header">
+      <h2 class="section-title">📋 Readings Log</h2>
+      <div class="table-meta">
+        <span id="tableCount">— records</span>
+        <button id="btnExport" class="btn-ghost btn-sm">⬇ Export CSV</button>
+      </div>
+    </div>
+
+    <!-- Loading / empty / error states -->
+    <div id="stateLoading" class="state-box">
+      <div class="spinner"></div>
+      <p>Loading readings…</p>
+    </div>
+    <div id="stateEmpty" class="state-box hidden">
+      <div class="state-icon">🌿</div>
+      <p>No readings match your filters.</p>
+    </div>
+    <div id="stateError" class="state-box hidden">
+      <div class="state-icon">⚡</div>
+      <p id="stateErrorMsg">An error occurred.</p>
+    </div>
+
+    <div id="tableWrap" class="table-wrap hidden">
+      <table id="readingsTable">
+        <thead>
+          <tr>
+            <th>ID</th><th>Locality</th><th>PM2.5</th>
+            <th>Level</th><th>Recorded At</th><th>Device</th><th>Actions</th>
+          </tr>
+        </thead>
+        <tbody id="readingsBody"></tbody>
+      </table>
+    </div>
+  </section>
+
+</main>
+
+<!-- ── EDIT MODAL ─────────────────────────────────────────────────────────── -->
+<div id="modalOverlay" class="modal-overlay hidden" role="dialog" aria-modal="true">
+  <div class="modal glass-card">
+    <div class="modal-header">
+      <h3>Edit Reading <span id="modalId"></span></h3>
+      <button id="modalClose" class="btn-ghost">✕</button>
+    </div>
+    <form id="formEdit">
+      <div class="form-grid">
+        <div class="form-group">
+          <label>Locality</label>
+          <input id="ePm_locality" />
+          <span class="field-error" id="eErr-locality"></span>
+        </div>
+        <div class="form-group">
+          <label>PM2.5 Value</label>
+          <input id="ePm_value" type="number" min="0" max="500" step="0.1" />
+          <span class="field-error" id="eErr-pm_value"></span>
+        </div>
+        <div class="form-group">
+          <label>Level</label>
+          <select id="ePm_level">
+            <option>Good</option><option>Moderate</option>
+            <option>Unhealthy for SG</option><option>Unhealthy</option>
+            <option>Very Unhealthy</option><option>Hazardous</option>
+          </select>
+          <span class="field-error" id="eErr-level"></span>
+        </div>
+        <div class="form-group">
+          <label>Device ID</label>
+          <input id="ePm_device_id" pattern="DEV-\d{3}" />
+          <span class="field-error" id="eErr-device_id"></span>
+        </div>
+        <div class="form-group">
+          <label>Recorded At</label>
+          <input id="ePm_recorded_at" type="datetime-local" />
+          <span class="field-error" id="eErr-recorded_at"></span>
+        </div>
+      </div>
+      <div class="form-footer">
+        <button type="submit" class="btn-primary">Save Changes</button>
+        <span id="editMsg" class="form-msg"></span>
+      </div>
+    </form>
+  </div>
+</div>
+
+<script type="module" src="dashboard.js"></script>
+</body>
+</html>

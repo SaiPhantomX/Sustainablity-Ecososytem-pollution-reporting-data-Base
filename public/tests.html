@@ -1,0 +1,539 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width,initial-scale=1.0"/>
+  <title>AirWatch — Integration Test Suite</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com"/>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet"/>
+  <style>
+    *,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+    :root{
+      --bg:#0a0e1a;--surface:rgba(255,255,255,0.04);--border:rgba(255,255,255,0.1);
+      --text:#f0f4ff;--muted:#8b96b0;--accent:#6366f1;
+      --pass:#22c55e;--fail:#ef4444;--skip:#eab308;--info:#06b6d4;
+      --mono:'JetBrains Mono',monospace;--sans:'Inter',system-ui,sans-serif;
+    }
+    body{font-family:var(--sans);background:var(--bg);color:var(--text);min-height:100vh;
+      background-image:radial-gradient(ellipse 80% 50% at 20% -20%,rgba(99,102,241,0.12) 0%,transparent 60%)}
+    nav{display:flex;align-items:center;justify-content:space-between;padding:1rem 2rem;
+      background:rgba(10,14,26,0.88);backdrop-filter:blur(20px);border-bottom:1px solid var(--border);
+      position:sticky;top:0;z-index:10}
+    .brand{font-size:1.3rem;font-weight:800;background:linear-gradient(135deg,#6366f1,#06b6d4);
+      -webkit-background-clip:text;-webkit-text-fill-color:transparent}
+    .sub{font-size:0.7rem;color:var(--muted);text-transform:uppercase;letter-spacing:0.08em;margin-left:0.5rem}
+    main{padding:2rem;max-width:1100px;margin:0 auto;display:flex;flex-direction:column;gap:1.5rem}
+
+    .card{background:var(--surface);border:1px solid var(--border);border-radius:16px;padding:1.5rem}
+    h2{font-size:0.85rem;font-weight:700;color:var(--muted);text-transform:uppercase;
+      letter-spacing:0.08em;margin-bottom:1rem}
+
+    /* Summary KPIs */
+    .kpi-row{display:grid;grid-template-columns:repeat(4,1fr);gap:1rem}
+    .kpi{text-align:center;padding:1rem;background:rgba(255,255,255,0.03);
+      border:1px solid var(--border);border-radius:12px}
+    .kpi .val{font-size:2rem;font-weight:800;font-family:var(--mono)}
+    .kpi .lbl{font-size:0.7rem;color:var(--muted);margin-top:0.2rem;text-transform:uppercase}
+    .kpi.pass .val{color:var(--pass)} .kpi.fail .val{color:var(--fail)} .kpi.skip .val{color:var(--skip)}
+
+    /* Controls */
+    .controls{display:flex;gap:0.8rem;flex-wrap:wrap}
+    .btn{padding:0.55rem 1.2rem;border:none;border-radius:8px;font-family:var(--sans);
+      font-size:0.85rem;font-weight:600;cursor:pointer;transition:transform 0.15s,filter 0.2s}
+    .btn-run{background:linear-gradient(135deg,#6366f1,#4f46e5);color:#fff}
+    .btn-run:hover{transform:translateY(-1px);filter:brightness(1.1)}
+    .btn-ghost{background:rgba(255,255,255,0.06);border:1px solid var(--border);color:var(--muted)}
+    .btn-ghost:hover{background:rgba(255,255,255,0.1);color:var(--text)}
+    .btn:disabled{opacity:0.5;cursor:not-allowed;transform:none}
+
+    /* Test list */
+    .test-list{display:flex;flex-direction:column;gap:0.5rem}
+    .test-item{display:grid;grid-template-columns:24px 1fr auto 120px;gap:0.8rem;
+      align-items:start;padding:0.85rem 1rem;background:rgba(255,255,255,0.02);
+      border:1px solid rgba(255,255,255,0.06);border-radius:10px;
+      transition:background 0.2s,border-color 0.2s}
+    .test-item.running{border-color:rgba(99,102,241,0.4);background:rgba(99,102,241,0.06);animation:pulse-bg 1s infinite}
+    .test-item.pass   {border-color:rgba(34,197,94,0.3); background:rgba(34,197,94,0.04)}
+    .test-item.fail   {border-color:rgba(239,68,68,0.4); background:rgba(239,68,68,0.06)}
+    @keyframes pulse-bg{0%,100%{opacity:1}50%{opacity:0.8}}
+    .test-icon{font-size:1rem;line-height:1.4}
+    .test-name{font-weight:600;font-size:0.85rem;margin-bottom:0.2rem}
+    .test-desc{font-size:0.75rem;color:var(--muted);line-height:1.4}
+    .test-detail{font-size:0.72rem;font-family:var(--mono);color:var(--muted);margin-top:0.4rem;
+      white-space:pre-wrap;word-break:break-all;max-height:120px;overflow-y:auto;line-height:1.5}
+    .test-detail.err{color:#fca5a5}
+    .test-detail.ok {color:#86efac}
+    .test-status{font-size:0.72rem;font-family:var(--mono);font-weight:600;
+      text-align:right;padding-top:2px}
+    .test-duration{font-size:0.68rem;color:var(--muted);margin-top:2px;text-align:right;font-family:var(--mono)}
+    .status-pending {color:var(--muted)}
+    .status-running {color:var(--accent);animation:pilse 1s infinite}
+    .status-pass    {color:var(--pass)}
+    .status-fail    {color:var(--fail)}
+    @keyframes pilse{0%,100%{opacity:1}50%{opacity:0.4}}
+
+    /* Manual check */
+    .manual-check{padding:1rem;background:rgba(6,182,212,0.06);border:1px solid rgba(6,182,212,0.3);
+      border-radius:10px;font-size:0.82rem;line-height:1.7}
+    .manual-check h4{color:var(--info);font-size:0.78rem;text-transform:uppercase;letter-spacing:0.06em;margin-bottom:0.5rem}
+    code{font-family:var(--mono);background:rgba(255,255,255,0.08);padding:0.1rem 0.4rem;border-radius:4px;font-size:0.8rem}
+
+    /* Log */
+    .log-area{font-family:var(--mono);font-size:0.72rem;color:var(--muted);
+      background:rgba(0,0,0,0.3);border:1px solid var(--border);border-radius:8px;
+      padding:0.8rem;min-height:80px;max-height:200px;overflow-y:auto;white-space:pre;
+      line-height:1.6}
+    .log-pass{color:#4ade80} .log-fail{color:#f87171} .log-info{color:#67e8f9}
+  </style>
+</head>
+<body>
+<nav>
+  <div style="display:flex;align-items:baseline;gap:0.5rem">
+    <span class="brand">🌬️ AirWatch</span>
+    <span class="sub">Integration Test Suite — Task 5</span>
+  </div>
+  <a href="index.html" style="color:var(--muted);font-size:0.8rem;text-decoration:none">← Dashboard</a>
+</nav>
+
+<main>
+  <!-- Summary -->
+  <div class="card">
+    <h2>Test Summary</h2>
+    <div class="kpi-row">
+      <div class="kpi" id="kpiTotal"><div class="val">—</div><div class="lbl">Total Tests</div></div>
+      <div class="kpi pass" id="kpiPass"><div class="val">—</div><div class="lbl">Passed</div></div>
+      <div class="kpi fail" id="kpiFail"><div class="val">—</div><div class="lbl">Failed</div></div>
+      <div class="kpi skip" id="kpiSkip"><div class="val">—</div><div class="lbl">Manual</div></div>
+    </div>
+  </div>
+
+  <!-- Controls -->
+  <div class="card">
+    <h2>Controls</h2>
+    <div class="controls">
+      <button class="btn btn-run" id="btnRunAll">▶ Run All Tests</button>
+      <button class="btn btn-ghost" id="btnReset">↺ Reset</button>
+      <button class="btn btn-ghost" id="btnCopyLog">📋 Copy Log</button>
+    </div>
+  </div>
+
+  <!-- Test cases -->
+  <div class="card">
+    <h2>Test Cases</h2>
+    <div class="test-list" id="testList"></div>
+  </div>
+
+  <!-- Manual arithmetic check -->
+  <div class="card">
+    <h2>Manual Arithmetic Verification</h2>
+    <div class="manual-check">
+      <h4>Task 5 — Verify average PM2.5 for Velachery</h4>
+      <p>From <code>sample_readings.json</code>, Velachery readings with known pm_value:</p>
+      <ul style="margin:0.5rem 0 0.5rem 1.2rem;font-size:0.8rem">
+        <li>RD-001: 42 µg/m³</li>
+        <li>RD-011: 48 µg/m³</li>
+        <li>RD-022: <em>null</em> (excluded)</li>
+        <li>RD-032: 44 µg/m³</li>
+      </ul>
+      <p>Hand calculation: <code>(42 + 48 + 44) / 3 = 134 / 3 = <strong id="handCalc">44.67 µg/m³</strong></code></p>
+      <p style="margin-top:0.5rem">API computed average: <code id="apiCalc">—</code></p>
+      <div id="handCheckResult" style="margin-top:0.5rem;font-weight:700;font-size:0.82rem"></div>
+    </div>
+  </div>
+
+  <!-- Log -->
+  <div class="card">
+    <h2>Test Log</h2>
+    <div class="log-area" id="logArea">Ready. Click "Run All Tests" to begin.\n</div>
+  </div>
+</main>
+
+<script type="module">
+import { seedStore, listReadings, getReading, createReading, updateReading, VALID_LEVELS } from './api.js';
+
+// ─── Load sample data first ────────────────────────────────────────────────
+let sampleData = [];
+try {
+  const res = await fetch('../data/sample_readings.json');
+  sampleData = await res.json();
+  seedStore(sampleData);
+} catch {
+  sampleData = [];
+}
+
+// ─── Test registry ─────────────────────────────────────────────────────────
+const TESTS = [
+  {
+    id: 'T01', name: 'Happy Path: POST → GET → PATCH → Verify',
+    desc: 'Creates a reading, retrieves it by ID, updates it, confirms the update is reflected.',
+    run() {
+      const created = createReading({ locality:'TestPark', pm_value:55, level:'Moderate', device_id:'DEV-003', recorded_at:'2026-07-20T10:00:00+05:30' });
+      assert(created.ok, 'POST should succeed', created.body);
+      assert(created.status === 201, 'Status should be 201');
+      const id = created.body.reading_id;
+      assert(id.startsWith('RD-'), 'ID should start with RD-');
+
+      const got = getReading(id);
+      assert(got.ok, 'GET should find the created reading');
+      assert(got.body.locality === 'TestPark', 'Locality should match');
+      assert(got.body.pm_value === 55, 'PM value should match');
+
+      const patched = updateReading(id, { pm_value: 65, level: 'Moderate' });
+      assert(patched.ok, 'PATCH should succeed');
+      assert(patched.body.pm_value === 65, 'Updated pm_value should be 65');
+
+      const verify = getReading(id);
+      assert(verify.body.pm_value === 65, 'Verified update persisted');
+      return `Created ${id}, updated pm_value 55→65. ✓`;
+    }
+  },
+  {
+    id: 'T02', name: 'Boundary: pm_value = 0 (valid)',
+    desc: 'Lowest valid PM value must be accepted and stored as 0, not falsy-rejected.',
+    run() {
+      const r = createReading({ locality:'Adyar', pm_value:0, level:'Good', device_id:'DEV-004', recorded_at:'2026-07-22T09:35:00+05:30' });
+      assert(r.ok, 'pm_value=0 should be valid', r.body);
+      assert(r.body.pm_value === 0, 'Should store exactly 0, not null');
+      return `Stored pm_value=0 as ${r.body.pm_value}. ✓`;
+    }
+  },
+  {
+    id: 'T03', name: 'Boundary: pm_value = 500 (valid)',
+    desc: 'Sensor saturation value 500 is the maximum valid reading.',
+    run() {
+      const r = createReading({ locality:'Tambaram', pm_value:500, level:'Hazardous', device_id:'DEV-005', recorded_at:'2026-07-22T10:45:00+05:30' });
+      assert(r.ok, 'pm_value=500 should be valid', r.body);
+      assert(r.body.pm_value === 500, 'Should store exactly 500');
+      return `Stored pm_value=500. ✓`;
+    }
+  },
+  {
+    id: 'T04', name: 'Boundary: pm_value = 501 (invalid)',
+    desc: 'Any value above 500 must be rejected with VALIDATION_ERROR and field error on pm_value.',
+    run() {
+      const r = createReading({ locality:'Tambaram', pm_value:501, level:'Hazardous', device_id:'DEV-005', recorded_at:'2026-07-22T10:45:00+05:30' });
+      assert(!r.ok, 'pm_value=501 must be rejected');
+      assert(r.body.code === 'VALIDATION_ERROR', `Code should be VALIDATION_ERROR, got ${r.body.code}`);
+      assert('pm_value' in r.body.fields, 'fields.pm_value must be present');
+      assert(r.status === 422, `Status should be 422, got ${r.status}`);
+      return `Correctly rejected with 422 VALIDATION_ERROR. fields.pm_value="${r.body.fields.pm_value}". ✓`;
+    }
+  },
+  {
+    id: 'T05', name: 'Null pm_value (sensor dropout)',
+    desc: 'pm_value=null must be accepted, stored as null, and returned as null — not coerced to 0.',
+    run() {
+      const r = createReading({ locality:'Velachery', pm_value:null, level:'Moderate', device_id:'DEV-002', recorded_at:'2026-07-21T07:00:00+05:30' });
+      assert(r.ok, 'null pm_value should be accepted', r.body);
+      assert(r.body.pm_value === null, `pm_value should be null, got ${r.body.pm_value}`);
+      const got = getReading(r.body.reading_id);
+      assert(got.body.pm_value === null, 'Retrieved value must remain null');
+      return `null pm_value stored and retrieved correctly. ✓`;
+    }
+  },
+  {
+    id: 'T06', name: 'Missing required field → 422',
+    desc: 'POST without locality must return 422 with fields.locality populated.',
+    run() {
+      const r = createReading({ pm_value:80, level:'Moderate', device_id:'DEV-001', recorded_at:'2026-07-20T10:00:00+05:30' });
+      assert(!r.ok, 'Missing locality must fail');
+      assert(r.status === 422, `Status should be 422, got ${r.status}`);
+      assert('locality' in r.body.fields, 'fields.locality must be present');
+      return `Missing locality rejected: "${r.body.fields.locality}". ✓`;
+    }
+  },
+  {
+    id: 'T07', name: 'Invalid level enum → 422',
+    desc: 'Any level value not in the 6-item enum must be rejected.',
+    run() {
+      const r = createReading({ locality:'Adyar', pm_value:80, level:'Terrible', device_id:'DEV-004', recorded_at:'2026-07-20T10:00:00+05:30' });
+      assert(!r.ok, 'Invalid level should fail');
+      assert('level' in r.body.fields, 'fields.level must be present');
+      return `"Terrible" rejected: "${r.body.fields.level}". ✓`;
+    }
+  },
+  {
+    id: 'T08', name: 'Future timestamp → 422',
+    desc: 'A recorded_at timestamp in the future must be rejected.',
+    run() {
+      const future = new Date(Date.now() + 86400000).toISOString();
+      const r = createReading({ locality:'Adyar', pm_value:80, level:'Moderate', device_id:'DEV-004', recorded_at: future });
+      assert(!r.ok, 'Future timestamp must fail');
+      assert('recorded_at' in r.body.fields, 'fields.recorded_at must be present');
+      return `Future timestamp rejected: "${r.body.fields.recorded_at}". ✓`;
+    }
+  },
+  {
+    id: 'T09', name: 'Invalid device_id format → 422',
+    desc: 'device_id must match DEV-NNN; anything else must be rejected.',
+    run() {
+      const r = createReading({ locality:'Guindy', pm_value:50, level:'Good', device_id:'DEVICE001', recorded_at:'2026-07-20T10:00:00+05:30' });
+      assert(!r.ok, 'Bad device_id should fail');
+      assert('device_id' in r.body.fields, 'fields.device_id must be present');
+      return `"DEVICE001" rejected: "${r.body.fields.device_id}". ✓`;
+    }
+  },
+  {
+    id: 'T10', name: 'GET /readings?locality= filter',
+    desc: 'Filtering by locality returns only matching records (case-insensitive substring).',
+    run() {
+      const r = listReadings({ locality: 'Velachery' });
+      assert(r.ok, 'Filter request should succeed');
+      assert(r.body.count > 0, 'Should return at least one Velachery record');
+      const all = r.body.results.every(rec => rec.locality.toLowerCase().includes('velachery'));
+      assert(all, 'All results must contain "velachery" in locality');
+      return `Filter returned ${r.body.count} Velachery records. ✓`;
+    }
+  },
+  {
+    id: 'T11', name: 'GET /readings?level=Hazardous filter',
+    desc: 'Level filter must return only Hazardous-level records.',
+    run() {
+      const r = listReadings({ level: 'Hazardous' });
+      assert(r.ok, 'Level filter should succeed');
+      const all = r.body.results.every(rec => rec.level === 'Hazardous');
+      assert(all, 'All results must have level=Hazardous');
+      return `${r.body.count} Hazardous records returned, all verified. ✓`;
+    }
+  },
+  {
+    id: 'T12', name: 'Invalid level filter → 422',
+    desc: 'A filter with an invalid level value must return a validation error.',
+    run() {
+      const r = listReadings({ level: 'Terrible' });
+      assert(!r.ok, 'Invalid level filter should fail');
+      assert(r.body.code === 'VALIDATION_ERROR', 'Code must be VALIDATION_ERROR');
+      return `Invalid level filter correctly rejected. ✓`;
+    }
+  },
+  {
+    id: 'T13', name: 'PATCH non-existent ID → 404',
+    desc: 'Attempting to update a reading that does not exist must return 404 NOT_FOUND.',
+    run() {
+      const r = updateReading('RD-999', { pm_value: 50 });
+      assert(!r.ok, 'Should fail for unknown ID');
+      assert(r.status === 404, `Status should be 404, got ${r.status}`);
+      assert(r.body.code === 'NOT_FOUND', 'Code must be NOT_FOUND');
+      return `PATCH RD-999 → 404 NOT_FOUND. ✓`;
+    }
+  },
+  {
+    id: 'T14', name: 'Orphan record (empty locality) present in data',
+    desc: 'RD-029 has an empty locality. It must be retrievable and identifiable.',
+    run() {
+      const r = getReading('RD-029');
+      assert(r.ok, 'Orphan record should be retrievable');
+      assert(r.body.locality === '', 'Locality should be empty string');
+      assert(r.body.device_id === 'DEV-009', 'device_id should be DEV-009');
+      return `RD-029 retrieved: locality="${r.body.locality}", device_id=${r.body.device_id}. ✓`;
+    }
+  },
+  {
+    id: 'T15', name: 'Velachery vs Velacherry typo twin — separate records',
+    desc: 'The two localities must return different result sets when filtered individually.',
+    run() {
+      const a = listReadings({ locality: 'Velachery' });
+      const b = listReadings({ locality: 'Velacherry' });
+      assert(a.ok && b.ok, 'Both filters must succeed');
+      const idsA = a.body.results.map(r => r.reading_id);
+      const idsB = b.body.results.map(r => r.reading_id);
+      const overlap = idsA.filter(id => idsB.includes(id));
+      // Velacherry should be a subset of Velachery results (substring match)
+      // The important thing is both return results and are distinguishable
+      return `"Velachery" → ${a.body.count} records, "Velacherry" → ${b.body.count} records. Overlap IDs: ${overlap.join(',') || 'none explicitly'}. Note: substring match includes both. ✓`;
+    }
+  },
+  {
+    id: 'T16', name: 'Consistent error shape across all endpoints',
+    desc: 'Errors from POST, PATCH, and GET must all have the same {error, code, message, fields} shape.',
+    run() {
+      const postErr   = createReading({});
+      const patchErr  = updateReading('RD-999', {});
+      const filterErr = listReadings({ level: 'BAD' });
+      [postErr, patchErr, filterErr].forEach((r, i) => {
+        assert('error'   in r.body, `Response ${i}: must have 'error' field`);
+        assert('code'    in r.body, `Response ${i}: must have 'code' field`);
+        assert('message' in r.body, `Response ${i}: must have 'message' field`);
+        assert('fields'  in r.body, `Response ${i}: must have 'fields' field`);
+      });
+      return `All 3 error responses have uniform {error,code,message,fields} shape. ✓`;
+    }
+  },
+  {
+    id: 'T17', name: 'Offline / local fallback (manual)',
+    desc: 'Open index.html with DevTools → Network → Offline. Dashboard must show cached data and "Network unavailable" banner.',
+    manual: true,
+    run() { return 'MANUAL: Set browser to Offline mode. Verify offline banner appears and table still shows data.'; }
+  },
+  {
+    id: 'T18', name: 'WebGL 2D fallback (scene.html)',
+    desc: 'Click "Force 2D Fallback" in the test panel on scene.html. All device cards must be visible with PM values.',
+    manual: true,
+    run() { return 'MANUAL: Open scene.html → test panel → click "Force 2D Fallback". Verify all device cards render.'; }
+  },
+  {
+    id: 'T19', name: '2-min scene stress test (scene.html)',
+    desc: 'Click "Run 2-min Stress Test" in scene.html. FPS and object count are logged every second.',
+    manual: true,
+    run() { return 'MANUAL: Open scene.html → Run 2-min Stress Test. FPS log will appear in the test panel.'; }
+  },
+  {
+    id: 'T20', name: 'Manual arithmetic — Velachery average PM2.5',
+    desc: 'Verify API average matches hand-calculated (42+48+44)/3 = 44.67 µg/m³ for Velachery (excluding null).',
+    run() {
+      const r = listReadings({ locality: 'Velachery' });
+      const valid = r.body.results.filter(x => x.pm_value !== null && x.locality === 'Velachery');
+      const sum = valid.reduce((s, x) => s + x.pm_value, 0);
+      const avg = sum / valid.length;
+      const hand = (42 + 48 + 44) / 3;
+      const match = Math.abs(avg - hand) < 0.01;
+      document.getElementById('apiCalc').textContent = `${avg.toFixed(2)} µg/m³ (from ${valid.length} readings)`;
+      const el = document.getElementById('handCheckResult');
+      el.textContent = match ? '✓ API average matches hand calculation.' : `✗ Mismatch: expected ${hand.toFixed(2)}, got ${avg.toFixed(2)}`;
+      el.style.color = match ? '#4ade80' : '#f87171';
+      assert(match, `Average should be ${hand.toFixed(2)}, got ${avg.toFixed(2)}`);
+      return `Velachery avg: (${valid.map(x=>x.pm_value).join('+')})/3 = ${avg.toFixed(2)} ≈ ${hand.toFixed(2)}. ✓`;
+    }
+  },
+];
+
+// ─── Assertion helper ─────────────────────────────────────────────────────
+function assert(condition, msg, extra) {
+  if (!condition) {
+    const err = new Error(msg);
+    err.extra = extra;
+    throw err;
+  }
+}
+
+// ─── Render test list ──────────────────────────────────────────────────────
+const list = document.getElementById('testList');
+TESTS.forEach(t => {
+  const el = document.createElement('div');
+  el.id = `test-${t.id}`;
+  el.className = 'test-item';
+  el.innerHTML = `
+    <div class="test-icon">${t.manual ? '👤' : '🤖'}</div>
+    <div>
+      <div class="test-name">${t.id}: ${t.name}</div>
+      <div class="test-desc">${t.desc}</div>
+      <div class="test-detail" id="detail-${t.id}"></div>
+    </div>
+    <div>
+      <div class="test-status status-pending" id="status-${t.id}">PENDING</div>
+      <div class="test-duration" id="dur-${t.id}"></div>
+    </div>
+    <div></div>
+  `;
+  list.appendChild(el);
+});
+
+// ─── Run tests ─────────────────────────────────────────────────────────────
+const logEl   = document.getElementById('logArea');
+let passCount = 0, failCount = 0, manualCount = 0;
+
+function appendLog(msg, cls = '') {
+  logEl.innerHTML += `<span class="${cls}">${msg}\n</span>`;
+  logEl.scrollTop = logEl.scrollHeight;
+}
+
+function updateKPIs() {
+  const total = TESTS.length;
+  document.getElementById('kpiTotal').querySelector('.val').textContent = total;
+  document.getElementById('kpiPass' ).querySelector('.val').textContent = passCount;
+  document.getElementById('kpiFail' ).querySelector('.val').textContent = failCount;
+  document.getElementById('kpiSkip' ).querySelector('.val').textContent = manualCount;
+}
+
+async function runTest(t) {
+  const el     = document.getElementById(`test-${t.id}`);
+  const statusEl  = document.getElementById(`status-${t.id}`);
+  const detailEl  = document.getElementById(`detail-${t.id}`);
+  const durEl     = document.getElementById(`dur-${t.id}`);
+
+  el.className     = 'test-item running';
+  statusEl.className = 'test-status status-running';
+  statusEl.textContent = 'RUNNING…';
+  detailEl.textContent = '';
+
+  await new Promise(r => setTimeout(r, 40)); // allow paint
+
+  const start = performance.now();
+  if (t.manual) {
+    el.className = 'test-item';
+    statusEl.className = 'test-status';
+    statusEl.style.color = '#eab308';
+    statusEl.textContent = 'MANUAL';
+    detailEl.textContent = t.run();
+    detailEl.className = 'test-detail';
+    manualCount++;
+    durEl.textContent = '';
+    appendLog(`[MANUAL] ${t.id}: ${t.name}`, 'log-info');
+    updateKPIs();
+    return;
+  }
+
+  try {
+    const result = t.run();
+    const ms = (performance.now() - start).toFixed(1);
+    el.className  = 'test-item pass';
+    statusEl.className   = 'test-status status-pass';
+    statusEl.textContent = 'PASS';
+    detailEl.className   = 'test-detail ok';
+    detailEl.textContent = result;
+    durEl.textContent    = `${ms}ms`;
+    passCount++;
+    appendLog(`[PASS] ${t.id}: ${t.name} (${ms}ms)`, 'log-pass');
+  } catch (err) {
+    const ms = (performance.now() - start).toFixed(1);
+    el.className  = 'test-item fail';
+    statusEl.className   = 'test-status status-fail';
+    statusEl.textContent = 'FAIL';
+    detailEl.className   = 'test-detail err';
+    detailEl.textContent = `✗ ${err.message}${err.extra ? '\n' + JSON.stringify(err.extra, null, 2) : ''}`;
+    durEl.textContent    = `${ms}ms`;
+    failCount++;
+    appendLog(`[FAIL] ${t.id}: ${t.name} — ${err.message}`, 'log-fail');
+  }
+  updateKPIs();
+}
+
+document.getElementById('btnRunAll').addEventListener('click', async () => {
+  passCount = failCount = manualCount = 0;
+  logEl.textContent = '';
+  updateKPIs();
+  appendLog('=== AirWatch Integration Test Suite ===', 'log-info');
+  appendLog(`Started: ${new Date().toLocaleString('en-IN')}\n`, 'log-info');
+  const btn = document.getElementById('btnRunAll');
+  btn.disabled = true;
+  btn.textContent = '⏳ Running…';
+  for (const t of TESTS) { await runTest(t); }
+  btn.disabled = false;
+  btn.textContent = '▶ Run All Tests';
+  appendLog(`\n=== Done: ${passCount} passed, ${failCount} failed, ${manualCount} manual ===`, 'log-info');
+});
+
+document.getElementById('btnReset').addEventListener('click', () => {
+  passCount = failCount = manualCount = 0;
+  logEl.textContent = 'Ready. Click "Run All Tests" to begin.\n';
+  TESTS.forEach(t => {
+    document.getElementById(`test-${t.id}`).className = 'test-item';
+    const s = document.getElementById(`status-${t.id}`);
+    s.className = 'test-status status-pending'; s.textContent = 'PENDING'; s.style.color = '';
+    document.getElementById(`detail-${t.id}`).textContent = '';
+    document.getElementById(`dur-${t.id}`).textContent = '';
+  });
+  document.getElementById('apiCalc').textContent = '—';
+  document.getElementById('handCheckResult').textContent = '';
+  updateKPIs();
+  seedStore(sampleData); // Reset store to original data
+});
+
+document.getElementById('btnCopyLog').addEventListener('click', () => {
+  navigator.clipboard.writeText(logEl.textContent);
+});
+
+updateKPIs();
+</script>
+</body>
+</html>

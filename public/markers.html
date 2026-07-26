@@ -1,0 +1,92 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8"/>
+  <title>AirWatch — ArUco Marker Sheet</title>
+  <style>
+    body { font-family: Arial, sans-serif; background: #fff; color: #000; padding: 20px; }
+    h1 { font-size: 18pt; margin-bottom: 8px; }
+    p  { font-size: 10pt; margin-bottom: 16px; color: #555; }
+    .grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 20px; max-width: 700px; }
+    .marker-wrap { border: 1px solid #ccc; padding: 12px; border-radius: 8px; text-align: center; }
+    .marker-wrap h3 { font-size: 11pt; margin: 0 0 8px; }
+    canvas { display: block; margin: 0 auto; border: 3px solid #000; }
+    .device-label { font-size: 9pt; color: #555; margin-top: 6px; font-family: monospace; }
+    @media print {
+      body { padding: 0; }
+      .marker-wrap { break-inside: avoid; }
+      .no-print { display: none; }
+    }
+  </style>
+</head>
+<body>
+  <h1>AirWatch Sensor Node — ArUco Marker Sheet</h1>
+  <p>Print this page, cut out each marker, and fix it on the corresponding device enclosure (DR-014 recess, 38×38 mm).<br/>
+     Hold the marker up to the camera in scene.html — camera clarity drives the reading detail shown.</p>
+  <button class="no-print" onclick="window.print()" style="padding:8px 20px;background:#6366f1;color:#fff;border:none;border-radius:6px;cursor:pointer;margin-bottom:16px">🖨 Print</button>
+  <div class="grid" id="markerGrid"></div>
+
+  <script>
+    const DEVICES = ['DEV-001','DEV-002','DEV-003','DEV-004','DEV-005','DEV-006','DEV-007','DEV-008','DEV-009','DEV-010'];
+    // 10 different 5x5 ArUco-style bit patterns (simplified)
+    const PATTERNS = [
+      [[1,0,1,0,1],[0,1,1,1,0],[1,1,0,1,1],[0,1,1,0,0],[1,0,0,1,1]],
+      [[0,1,0,1,0],[1,0,0,0,1],[0,1,1,0,0],[1,0,0,1,1],[0,1,1,0,1]],
+      [[1,1,0,0,1],[0,0,1,1,0],[1,0,1,0,1],[0,1,0,1,0],[1,1,1,0,0]],
+      [[0,0,1,0,1],[1,1,0,1,0],[0,1,1,0,1],[1,0,0,1,1],[0,1,0,0,0]],
+      [[1,0,0,1,0],[0,1,1,0,1],[1,0,0,1,0],[0,1,1,0,1],[1,1,0,1,1]],
+      [[0,1,1,1,1],[1,0,0,0,0],[0,1,0,1,0],[1,0,1,0,1],[1,1,0,0,1]],
+      [[1,1,1,0,0],[0,0,0,1,1],[1,0,1,0,0],[0,1,0,1,0],[0,0,1,1,1]],
+      [[0,0,0,1,0],[1,1,1,0,1],[0,0,1,1,0],[1,1,0,0,1],[0,1,1,1,0]],
+      [[1,0,1,1,0],[0,1,0,0,1],[1,1,1,0,1],[0,0,0,1,0],[1,1,0,1,1]],
+      [[0,1,0,0,0],[1,0,1,1,1],[0,1,0,1,0],[1,0,1,0,1],[0,0,1,0,1]],
+    ];
+
+    const grid = document.getElementById('markerGrid');
+    DEVICES.forEach((dev, i) => {
+      const wrap = document.createElement('div');
+      wrap.className = 'marker-wrap';
+      const h3 = document.createElement('h3');
+      h3.textContent = `Marker ${i} — ${dev}`;
+      wrap.appendChild(h3);
+
+      const canvas = document.createElement('canvas');
+      const S = 120;
+      canvas.width = canvas.height = S;
+      const ctx = canvas.getContext('2d');
+
+      // White background
+      ctx.fillStyle = '#fff';
+      ctx.fillRect(0,0,S,S);
+      ctx.fillStyle = '#000';
+
+      // Outer black border
+      ctx.fillRect(4,4,S-8,S-8);
+      ctx.fillStyle = '#fff';
+      ctx.fillRect(10,10,S-20,S-20);
+      ctx.fillStyle = '#000';
+
+      // Inner pattern
+      const bits = PATTERNS[i];
+      const cell = (S-28)/5;
+      bits.forEach((row,ry) => row.forEach((bit,rx) => {
+        if (bit) ctx.fillRect(14+rx*cell, 14+ry*cell, cell-1, cell-1);
+      }));
+
+      // Corner marks
+      [[4,4],[S-20,4],[4,S-20]].forEach(([x,y]) => {
+        ctx.fillStyle='#000'; ctx.fillRect(x,y,16,16);
+        ctx.fillStyle='#fff'; ctx.fillRect(x+3,y+3,10,10);
+        ctx.fillStyle='#000'; ctx.fillRect(x+5,y+5,6,6);
+      });
+
+      wrap.appendChild(canvas);
+      const label = document.createElement('div');
+      label.className = 'device-label';
+      label.textContent = `ID: ${i} | ${dev}`;
+      wrap.appendChild(label);
+      grid.appendChild(wrap);
+    });
+  </script>
+</body>
+</html>
